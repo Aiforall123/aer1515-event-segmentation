@@ -1,0 +1,17 @@
+{
+  "source_url": "https://drive.google.com/uc?export=download&id=1mzcN9pz1tKygklQOiWI7iEvcJ1vJfU3R",
+  "source_repository_url": "https://github.com/Annusha/unsup_temp_embed/blob/master/HOWTO_master.md",
+  "archive_sha256": "fec936dd4aaa81727ed65b969df6b4019b484d37c70ce2e2e8118e1187d78e64",
+  "group_display_names": {
+    "0": "action_start",
+    "1": "ingredient_preparation",
+    "2": "dressing_preparation",
+    "3": "finishing_and_serving",
+    "4": "action_end"
+  },
+  "non_activity_group_ids": [
+    0,
+    4
+  ],
+  "video_alignment_status": "unverified"
+}

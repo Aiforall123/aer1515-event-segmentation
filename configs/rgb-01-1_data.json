@@ -1,0 +1,13 @@
+{
+  "video_id": "rgb-01-1",
+  "video_url": "https://raw.githubusercontent.com/Muhammad4hmed/VideoLlama/08ba93c6434c76704d30b91e572113609d81300b/video_chatgpt/demo/demo_sample_videos/rgb-01-1.avi",
+  "video_sha256": "a3bdc1682fc277789a5c960e135d1daa9cbc4a4ef943616521429679aa3d3511",
+  "annotation_url": "https://dl.fbaipublicfiles.com/avt/datasets/50salads/annotations.zip",
+  "annotation_archive_sha256": "348fba490276cf8fc31d882e8a1e850548d630c8fd2607cf5430e72fa13e8d65",
+  "action_labels_sha256": "3a8c22401836efb6681131125f7ba5c22f22308ebcbf57178526eb8209b97ff5",
+  "source_fps": 30.0,
+  "reported_video_frames": 11687,
+  "decoded_video_frames": 11686,
+  "annotation_rows": 11679,
+  "annotation_alignment_status": "unverified"
+}

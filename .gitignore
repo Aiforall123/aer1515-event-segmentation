@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+/data/
+/models/
+/scripts_archive/
+*.pt
+*.pth
+*.safetensors
+*Zone.Identifier
+
+# Generated outputs: only outputs/final/ (small figures and tables) is shared.
+/outputs/*
+!/outputs/final/
