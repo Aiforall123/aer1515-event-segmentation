@@ -74,6 +74,7 @@ SCORE_NAMES = ["surprise", "cosine change"]
 argument_parser = argparse.ArgumentParser(description="Timing of peaks relative to annotated boundaries.")
 argument_parser.add_argument("--features", nargs="+", default=list(experiment.FEATURE_SETS),
                              help="feature sets to analyze (default: all that exist)")
+experiment.add_video_id_argument(argument_parser)
 arguments = argument_parser.parse_args()
 
 OUTPUT_NAME = f"{experiment.VIDEO_ID}_peak_timing_W{HISTORY_LENGTH}"
@@ -173,8 +174,9 @@ for feature_set_name in available_feature_sets:
                                  if evaluation_start < time < evaluation_end]
         inside_interval = (timestamps >= evaluation_start) & (timestamps <= evaluation_end)  # (1543,)
 
-        # Random "fake boundaries", drawn once: NUMBER_OF_RANDOM_DRAWS sets of 12 times,
-        # kept 10 s away from the interval edges. Shape (1000, 12).
+        # Random "fake boundaries", drawn once: NUMBER_OF_RANDOM_DRAWS sets of B times
+        # (B = number of action boundaries, 12 in rgb-01-1), kept 10 s away from the
+        # interval edges. Shape (1000, B).
         if random_center_sets is None:
             random_center_sets = random_generator.uniform(
                 evaluation_start + ALIGNED_HALF_WIDTH_SECONDS,
@@ -280,7 +282,7 @@ print(f"\nRandom peaks ({typical_number_of_peaks} per set): AP no delay "
       f"{random_no_delay.mean():.3f} +- {random_no_delay.std():.3f} | "
       f"AP at best delay {random_best_delay.mean():.3f} +- {random_best_delay.std():.3f}")
 print("'beyond chance' = the aligned peak is higher than 95% of the highest points (within +-5 s)\n"
-      "of the same curve averaged around 12 random times.")
+      f"of the same curve averaged around {random_center_sets.shape[1]} random times.")
 
 positive_delays = sum(1 for result in results if result["best_delay_seconds"] > 0)
 negative_delays = sum(1 for result in results if result["best_delay_seconds"] < 0)
@@ -382,7 +384,7 @@ for figure_kind in ["aligned_average", "delay_sweep"]:
 
     if figure_kind == "aligned_average":
         title = (f"{experiment.VIDEO_ID}: score averaged around the {number_of_boundaries} action boundaries "
-                 "(z-scores; gray = 12 random times)")
+                 f"(z-scores; gray = {number_of_boundaries} random times)")
     else:
         title = (f"{experiment.VIDEO_ID}: AP (+-{TOLERANCE_SECONDS:.0f} s) after shifting all peaks "
                  "by an assumed delay")

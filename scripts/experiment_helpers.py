@@ -1,31 +1,94 @@
 """
 Shared settings and calculations for the event-boundary experiments.
 
-Used by:
-    scripts/extract_dino_frame_embeddings.py
-    scripts/compare_encoder_windows.py
-    scripts/evaluate_precision_recall.py
-    scripts/analyze_peak_timing.py
+Used by every extraction, analysis and video script in this folder.
 
 Keeping these in ONE file guarantees every experiment uses exactly the same
 surprise formula, the same labels, the same evaluation interval and the same
 boundary-matching rule.
 
-This file is not run directly. The scripts above import it.
+Choosing the video
+------------------
+Every script works on ONE video. Without any option that is the first video,
+rgb-01-1. To work on another video, add  --video-id  to the command:
+
+    python -I scripts/compare_encoder_windows.py --video-id rgb-03-2
+
+This file is not run directly. The scripts import it.
 """
 
 from pathlib import Path
+import argparse
+import sys
 
 import numpy as np
 from scipy.signal import find_peaks
 
 
 # ---------------------------------------------------------------------------
-# Shared settings
+# Which video?
 # ---------------------------------------------------------------------------
 
 PROJECT_DIRECTORY = Path(__file__).resolve().parents[1]
-VIDEO_ID = "rgb-01-1"
+
+# The first video we analyzed. It is used when no --video-id is given.
+DEFAULT_VIDEO_ID = "rgb-01-1"
+
+
+def read_video_id_from_command_line():
+    """
+    Look for  --video-id NAME  (or  --video-id=NAME)  in the command that
+    started the script. Returns DEFAULT_VIDEO_ID if it is not there.
+
+    We read it here, once, so that every file name built from VIDEO_ID in
+    every script automatically belongs to the chosen video.
+    """
+    command_line_words = sys.argv[1:]        # for example ["--features", "dinov2", "--video-id", "rgb-03-2"]
+    for position, word in enumerate(command_line_words):
+        if word == "--video-id" and position + 1 < len(command_line_words):
+            return command_line_words[position + 1]
+        if word.startswith("--video-id="):
+            return word.split("=", 1)[1]
+    return DEFAULT_VIDEO_ID
+
+
+VIDEO_ID = read_video_id_from_command_line()
+
+
+def add_video_id_argument(argument_parser):
+    """
+    Tell a script's argument parser that --video-id exists, so that it is
+    accepted and shown by --help. (The value itself is read above.)
+    """
+    argument_parser.add_argument(
+        "--video-id", default=DEFAULT_VIDEO_ID,
+        help=f"which video to work on, for example rgb-03-2 (default: {DEFAULT_VIDEO_ID})",
+    )
+
+
+def accept_video_id_option_only(description):
+    """For scripts whose ONLY command-line option is --video-id."""
+    argument_parser = argparse.ArgumentParser(description=description)
+    add_video_id_argument(argument_parser)
+    argument_parser.parse_args()
+
+
+def video_path(video_id=VIDEO_ID):
+    """Where the video file of one video is stored."""
+    return PROJECT_DIRECTORY / "data" / "raw" / f"{video_id}.avi"
+
+
+# Text added to the "Next: python -I scripts/..." hints that the scripts print,
+# so the suggested command is for the same video: "" or " --video-id rgb-03-2".
+if VIDEO_ID == DEFAULT_VIDEO_ID:
+    VIDEO_ID_OPTION = ""
+else:
+    VIDEO_ID_OPTION = f" --video-id {VIDEO_ID}"
+
+
+# ---------------------------------------------------------------------------
+# Shared settings
+# ---------------------------------------------------------------------------
 
 # Frames are sampled from the 30 frames/s video at 16 frames/s,
 # and a new embedding is made every 4 sampled frames (0.25 seconds).
@@ -266,6 +329,12 @@ def load_annotations(video_id=VIDEO_ID):
     action_label_path = PROJECT_DIRECTORY / "data" / "annotations" / "avt" / f"{video_id}.txt"
     coarse_label_path = PROJECT_DIRECTORY / "data" / "annotations" / "coarse" / f"{video_id}.txt"
 
+    if not action_label_path.exists() or not coarse_label_path.exists():
+        raise SystemExit(
+            f"STOP: no label files for {video_id} in data/annotations/.\n"
+            f"Run first: python -I scripts/prepare_video_and_labels.py --video-id {video_id}"
+        )
+
     action_label_rows = read_label_rows(action_label_path)
     coarse_label_rows = read_label_rows(coarse_label_path)
     if len(action_label_rows) != len(coarse_label_rows):
@@ -433,3 +502,50 @@ def average_precision(precisions, recalls):
         total += precision * (recall - previous_recall)
         previous_recall = recall
     return float(total)
+
+
+# ---------------------------------------------------------------------------
+# Patch-level (region) surprise
+# ---------------------------------------------------------------------------
+
+# V-JEPA 2 splits each 256 x 256 frame into a 16 x 16 grid of patches.
+# We average 2 x 2 neighbouring patches, giving an 8 x 8 grid of REGIONS
+# (each region = 32 x 32 pixels of the model's view, 64 regions in total).
+REGION_GRID_SIZE = 8
+
+
+def region_embedding_path(window_length, video_id=VIDEO_ID):
+    """Where the V-JEPA 2 region embeddings for one window length M are saved."""
+    return EMBEDDING_DIRECTORY / f"{video_id}_vjepa2_regions{REGION_GRID_SIZE}x{REGION_GRID_SIZE}_M{window_length}_step4.npz"
+
+
+def compute_region_surprise_scores(region_embeddings, history_length,
+                                   minimum_standard_deviation=MINIMUM_STANDARD_DEVIATION):
+    """
+    The paper's surprise score, computed SEPARATELY for every region.
+
+    For region r at timestamp k, the history is the same region's embeddings
+    at the previous W timestamps, so each region is compared with itself.
+
+    Input:
+        region_embeddings: shape (number_of_timestamps, number_of_regions, D),
+                           for example (1543, 64, 1024)
+    Returns:
+        region_surprise: shape (number_of_timestamps, number_of_regions);
+                         the first W rows are NaN (not enough history)
+    """
+    number_of_timestamps, number_of_regions, _ = region_embeddings.shape
+    region_surprise = np.full((number_of_timestamps, number_of_regions), np.nan)
+
+    for current_index in range(history_length, number_of_timestamps):
+        previous = region_embeddings[current_index - history_length:current_index]   # (W, regions, D)
+        current = region_embeddings[current_index]                                   # (regions, D)
+
+        history_mean = previous.mean(axis=0)                                         # (regions, D)
+        history_standard_deviation = previous.std(axis=0, ddof=0)                    # (regions, D)
+        safe_standard_deviation = np.maximum(history_standard_deviation, minimum_standard_deviation)
+
+        standardized_deviation = np.abs(current - history_mean) / safe_standard_deviation   # (regions, D)
+        region_surprise[current_index] = standardized_deviation.mean(axis=1)         # (regions,)
+
+    return region_surprise

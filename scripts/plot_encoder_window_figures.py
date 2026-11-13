@@ -37,9 +37,10 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 
 # "python -I" does not add the scripts folder to Python's search path,
-# so we add it ourselves to be able to import plotting_helpers.py.
+# so we add it ourselves to be able to import our helper files.
 SCRIPTS_DIRECTORY = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS_DIRECTORY))
+import experiment_helpers as experiment
 import plotting_helpers as helpers
 
 
@@ -48,7 +49,7 @@ import plotting_helpers as helpers
 # ---------------------------------------------------------------------------
 
 PROJECT_DIRECTORY = SCRIPTS_DIRECTORY.parent
-VIDEO_ID = "rgb-01-1"
+VIDEO_ID = experiment.VIDEO_ID       # rgb-01-1, unless --video-id is given
 HISTORY_LENGTH = 64
 
 # Half-width of the close-up window around each coarse boundary.
@@ -60,6 +61,7 @@ FIGURE_DOTS_PER_INCH = 150
 argument_parser = argparse.ArgumentParser(description="Report figures for one feature extractor.")
 argument_parser.add_argument("--features", default="vjepa2",
                              help="vjepa2 or dinov2 (default: vjepa2)")
+experiment.add_video_id_argument(argument_parser)
 arguments = argument_parser.parse_args()
 RESULT_NAME = f"{VIDEO_ID}_{arguments.features}_window_comparison_W{HISTORY_LENGTH}"
 

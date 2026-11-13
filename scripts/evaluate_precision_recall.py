@@ -31,13 +31,14 @@ Scores compared (for every window length M of every available feature set)
                     (simple baseline with no history window)
     random          random peak times (lower bound)
 
-Only the 12 ACTION boundaries are evaluated: rgb-01-1 has just one coarse
-boundary, too few for a precision-recall curve.
+Only the ACTION boundaries are evaluated (12 in rgb-01-1): a video has only
+one to three coarse boundaries, too few for a precision-recall curve.
 
 No GPU is needed. Run after the embeddings exist:
     python -I scripts/evaluate_precision_recall.py
-or only one feature set:
+or only one feature set, or another video:
     python -I scripts/evaluate_precision_recall.py --features vjepa2
+    python -I scripts/evaluate_precision_recall.py --video-id rgb-03-2
 """
 
 from pathlib import Path
@@ -77,6 +78,7 @@ SCORE_NAMES = ["surprise", "cosine change"]
 argument_parser = argparse.ArgumentParser(description="Precision-recall evaluation of boundary scores.")
 argument_parser.add_argument("--features", nargs="+", default=list(experiment.FEATURE_SETS),
                              help="feature sets to evaluate (default: all that exist)")
+experiment.add_video_id_argument(argument_parser)
 arguments = argument_parser.parse_args()
 
 OUTPUT_NAME = f"{experiment.VIDEO_ID}_precision_recall_W{HISTORY_LENGTH}"

@@ -75,6 +75,7 @@ RANDOM_SEED = 0
 argument_parser = argparse.ArgumentParser(description="Compare window lengths for one feature extractor.")
 argument_parser.add_argument("--features", choices=sorted(experiment.FEATURE_SETS), default="vjepa2",
                              help="which saved embeddings to use (default: vjepa2)")
+experiment.add_video_id_argument(argument_parser)
 arguments = argument_parser.parse_args()
 
 FEATURE_SET_NAME = arguments.features
@@ -280,7 +281,9 @@ for window_summary in summary_per_window:
         f"   {two_seconds['random_f1_mean']:.2f}+-{two_seconds['random_f1_std']:.2f}"
     )
 
-print("\nCoarse boundary (only one in this video, so this is NOT a statistical result):")
+print(f"\nCoarse boundaries ({len(coarse_boundary_times)} in this video, so this is NOT a statistical result):")
+if len(coarse_boundary_times) == 0:
+    print("  none")
 for window_summary in summary_per_window:
     for coarse_result in window_summary["coarse_boundaries"]:
         offset = coarse_result["nearest_peak_offset_seconds"]
@@ -339,4 +342,5 @@ OUTPUT_SUMMARY_PATH.write_text(json.dumps(summary, indent=2) + "\n", encoding="u
 print(f"\nSaved scores and peaks: {OUTPUT_SCORES_PATH}")
 print(f"Saved settings, segments and metrics: {OUTPUT_SUMMARY_PATH}")
 print("PASS: window lengths compared with the same history, peaks and evaluation.")
-print(f"Next: python -I scripts/plot_encoder_window_figures.py --features {FEATURE_SET_NAME}")
+print(f"Next: python -I scripts/plot_encoder_window_figures.py --features {FEATURE_SET_NAME}"
+      f"{experiment.VIDEO_ID_OPTION}")

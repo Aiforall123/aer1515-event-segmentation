@@ -11,9 +11,10 @@ Surprise-Gated Robot Episodic Memory* (2026), which uses V-JEPA 2.
 
 You do not need to run anything to see the results:
 
-1. `outputs/final/summary.md`: all key numbers in three tables.
+1. `outputs/final/summary.md`: all key numbers in tables.
 2. `outputs/final/figures/`: the report figures. Start with `average_precision.png`.
 3. `outputs/final/tables/`: the same numbers as CSV files.
+4. `outputs/final/<video id>/`: the same three items for every other video (see "Another video").
 
 Everything in `outputs/final/` is recreated by one command
 (`python -I scripts/make_final_results.py`, see below).
@@ -46,12 +47,18 @@ statistical result yet.
 * **Longer histories (W) or windows (M) do not separate fine from coarse.**
 * The strongest response in the V-JEPA 2 curves is the person walking away
   (~367 s): the scores react most to large visual changes.
+* **Which of the 12 boundaries are caught, and does measuring surprise per image
+  region help?** See `outputs/final/summary.md`, sections 4 and 5. The region test
+  checks one explanation for the misses: averaging the whole image into one
+  embedding dilutes changes that happen only around the hands (for example
+  vinegar → oil).
 
 ## Folder layout
 
 ```
 scripts/                 all code (listed below)
-outputs/final/           final figures, tables and summary.md   <- in GitHub
+outputs/final/           final figures, tables and summary.md of rgb-01-1  <- in GitHub
+outputs/final/<video id>/  the same for every other video                  <- in GitHub
 outputs/(everything else) embeddings, intermediate results, videos <- NOT in GitHub
 data/                    video and labels (downloaded by a script) <- NOT in GitHub
 models/                  model weights (downloaded automatically) <- NOT in GitHub
@@ -88,7 +95,9 @@ or other Python installations out of the environment.
 
 ## Recreate the final results
 
-With the embeddings in `outputs/embeddings/` (about 2 minutes, no GPU):
+With the embeddings in `outputs/embeddings/` (about 3 minutes, no GPU). The
+per-region results (section 5 of `summary.md`) are included when the region
+embeddings from `extract_patch_embeddings.py` exist, and skipped otherwise:
 
 ```bash
 python -I scripts/make_final_results.py
@@ -98,7 +107,7 @@ python -I scripts/make_final_results.py --with-videos   # also the two review vi
 ## From scratch (new computer): everything, in order
 
 After the setup above, inside the project folder with `.venv` active.
-Times are for an RTX 4070 laptop GPU (about 40 minutes in total).
+Times are for an RTX 4070 laptop GPU (about 75 minutes in total).
 
 ```bash
 python -I scripts/download_and_inspect_50salads.py      # video + action labels (1 min)
@@ -107,7 +116,8 @@ python -I scripts/compute_first_video_embedding.py      # one V-JEPA 2 clip, dow
 python -I scripts/extract_video_embeddings.py           # V-JEPA 2, M = 64 (17 min)
 python -I scripts/extract_short_window_embeddings.py    # V-JEPA 2, M = 4 ... 32 (12 min)
 python -I scripts/extract_dino_frame_embeddings.py      # DINOv2, M = 1 ... 64, downloads 350 MB (1 min)
-python -I scripts/make_final_results.py --with-videos   # all figures, tables and both videos (14 min)
+python -I scripts/extract_patch_embeddings.py           # V-JEPA 2 per image region, M = 4, 16, 64 (~25 min)
+python -I scripts/make_final_results.py --with-videos   # all figures, tables and both videos (15 min)
 ```
 
 **Check that you got the same results.** `outputs/final/` is in the repository,
@@ -124,17 +134,43 @@ under WSL, copied to `Documents`/`Videos` folders in Windows).
 Optional: `python -I scripts/create_alignment_review.py` makes a short video
 around four label changes to check the label timing by eye.
 
+## Another video (for example rgb-03-2)
+
+Every analysis script takes `--video-id`; without it, it uses `rgb-01-1`.
+The video is downloaded from the same mirror as `rgb-01-1` (SHA-256 checked). The mirror
+has 10 of the 50 videos: rgb-01-1, rgb-01-2, rgb-03-2, rgb-05-2, rgb-10-2, rgb-11-2,
+rgb-15-2, rgb-18-2, rgb-24-2, rgb-27-2.
+
+Inside the project folder with `.venv` active (times for an RTX 4070 laptop):
+
+```bash
+python -I scripts/prepare_video_and_labels.py --video-id rgb-03-2                 # video + labels (1 min)
+python -I scripts/extract_vjepa_embeddings.py --video-id rgb-03-2                 # V-JEPA 2, all M + regions (~30 min)
+python -I scripts/extract_dino_frame_embeddings.py --video-id rgb-03-2            # DINOv2 (1 min)
+python -I scripts/make_final_results.py --video-id rgb-03-2 --with-videos         # results + 2 videos (~15 min)
+```
+
+Results: `outputs/final/rgb-03-2/` (summary, figures, tables) and the review
+videos `outputs/videos/window_comparison/rgb-03-2_*.mp4`.
+
+The steps and settings are exactly those of `rgb-01-1` (same model, frames,
+window lengths M, history W, labels and evaluation). Boundaries in the first
+~20 s are not evaluated (the 16 s history is not full yet), as for `rgb-01-1`.
+
 ## Scripts
 
 | Group | Script | Purpose |
 |---|---|---|
 | Data | `download_and_inspect_50salads.py` | download `rgb-01-1.avi` (SHA-256 checked) and its action labels |
+| | `prepare_video_and_labels.py --video-id ...` | any other video: video from the same mirror (SHA-256 checked), action and coarse labels |
 | | `prepare_coarse_labels.py` | map actions to coarse activities (published `mappinghigh.txt`) |
 | | `create_alignment_review.py` | review video of four label changes |
 | Embeddings (GPU) | `compute_first_video_embedding.py` | one clip through V-JEPA 2; reference for the next step |
 | | `extract_video_embeddings.py` | V-JEPA 2, M = 64, whole video |
 | | `extract_short_window_embeddings.py` | V-JEPA 2, M = 4, 8, 16, 32, same timestamps |
 | | `extract_dino_frame_embeddings.py` | DINOv2 per frame, averaged over M = 1 ... 64, same timestamps |
+| | `extract_patch_embeddings.py` | V-JEPA 2, one vector per image region (8 x 8 grid) instead of one per clip |
+| | `extract_vjepa_embeddings.py --video-id ...` | any other video: all V-JEPA 2 embeddings above in one pass (M = 4 ... 64, regions) |
 | Analysis (CPU) | `compute_and_plot_surprise.py` | first surprise curve (M = 64, W = 64) |
 | | `compare_surprise_histories.py` | history length W = 16 ... 256 |
 | | `compare_encoder_windows.py --features vjepa2\|dinov2` | surprise for every M, peaks, fixed-threshold F1 |
@@ -142,18 +178,20 @@ around four label changes to check the label timing by eye.
 | | `evaluate_precision_recall.py` | average precision: surprise vs cosine change vs random |
 | | `analyze_peak_timing.py` | are peaks early or late relative to the labels? |
 | | `verify_coarse_boundary.py` | is there a peak at the coarse boundary? |
-| | `make_final_results.py` | runs all analysis scripts and fills `outputs/final/` |
+| | `analyze_each_boundary.py` | response after each of the 12 action boundaries: which are caught or missed? |
+| | `evaluate_patch_surprise.py` | surprise per image region (average, top 10%, most surprised) vs whole image |
+| | `make_final_results.py` | runs all analysis scripts and fills `outputs/final/` (or `outputs/final/<video id>/`) |
 | Video | `render_encoder_window_video.py --features vjepa2\|dinov2` | synchronized review video (`outputs/videos/window_comparison/`) |
-| Shared code | `experiment_helpers.py`, `plotting_helpers.py` | settings, surprise formula, labels, matching, drawing |
+| Shared code | `experiment_helpers.py`, `plotting_helpers.py` | settings, surprise formula (whole image and per region), labels, matching, drawing |
 | Utility (WSL) | `copy_from_downloads.sh` | copy the newest downloaded versions of files into the project |
 
 ## Known limitations
 
 * Video-to-label alignment is **provisional**: label row `i` is assumed to be
   decoded frame `i` (7 more decoded frames than label rows, about 0.23 s).
-* One video only. It comes from a community mirror (checked by SHA-256); the
-  original dataset host was unreachable. Getting more 50 Salads (and Breakfast)
-  videos is the main next step.
+* Results so far are for one video. The videos come from a community mirror
+  (checked by SHA-256) because the official dataset site was not reachable; the
+  mirror has 10 of the 50 videos. More videos: see "Another video".
 
 ## Next steps
 

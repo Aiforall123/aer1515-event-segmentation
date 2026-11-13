@@ -64,9 +64,10 @@ import imageio_ffmpeg
 from tqdm import tqdm
 
 # "python -I" does not add the scripts folder to Python's search path,
-# so we add it ourselves to be able to import plotting_helpers.py.
+# so we add it ourselves to be able to import our helper files.
 SCRIPTS_DIRECTORY = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS_DIRECTORY))
+import experiment_helpers as experiment
 import plotting_helpers as helpers
 
 
@@ -75,7 +76,7 @@ import plotting_helpers as helpers
 # ---------------------------------------------------------------------------
 
 PROJECT_DIRECTORY = SCRIPTS_DIRECTORY.parent
-VIDEO_ID = "rgb-01-1"
+VIDEO_ID = experiment.VIDEO_ID       # rgb-01-1, unless --video-id is given
 HISTORY_LENGTH = 64
 
 VIDEO_PATH = PROJECT_DIRECTORY / "data" / "raw" / f"{VIDEO_ID}.avi"
@@ -223,6 +224,7 @@ argument_parser.add_argument("--duration-seconds", type=float, default=None,
                              help="how long the output video is (default: until the end)")
 argument_parser.add_argument("--peak-threshold", type=float, default=2.0,
                              help="strong peak = z-score above this value (default 2.0)")
+experiment.add_video_id_argument(argument_parser)
 arguments = argument_parser.parse_args()
 STRONG_PEAK_Z = arguments.peak_threshold
 

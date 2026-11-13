@@ -20,11 +20,12 @@ What it does
    embeddings of the last M frames ending at that timestamp.
    M = 1 means "just the current frame".
 4. Saves files with the same layout as the V-JEPA 2 files:
-       outputs/embeddings/rgb-01-1_dinov2_M{M}_step4.npz
-       (keys: embeddings (1543, 768), timestamps (1543,), config_json)
+       outputs/embeddings/<video id>_dinov2_M{M}_step4.npz
+       (keys: embeddings (1543, 768) for rgb-01-1, timestamps (1543,), config_json)
 
-Run (needs the V-JEPA 2 file rgb-01-1_M64_step4.npz for the timestamps):
+Run (needs the V-JEPA 2 file <video id>_M64_step4.npz for the timestamps):
     python -I scripts/extract_dino_frame_embeddings.py
+    python -I scripts/extract_dino_frame_embeddings.py --video-id rgb-03-2
 
 The first run downloads the model (about 350 MB) into models/huggingface.
 """
@@ -66,7 +67,8 @@ WINDOW_LENGTHS = experiment.FEATURE_SETS[FEATURE_SET_NAME]["window_lengths"]   #
 # How many frames go through the model at once. Lower it if you run out of GPU memory.
 BATCH_SIZE = 64
 
-VIDEO_PATH = experiment.PROJECT_DIRECTORY / "data" / "raw" / f"{experiment.VIDEO_ID}.avi"
+experiment.accept_video_id_option_only("Extract DINOv2 embeddings at the V-JEPA 2 timestamps.")
+VIDEO_PATH = experiment.video_path()
 REFERENCE_EMBEDDING_PATH = experiment.embedding_path("vjepa2", 64)
 FRAME_FEATURES_PATH = (
     experiment.EMBEDDING_DIRECTORY / f"{experiment.VIDEO_ID}_dinov2_frames_16fps.npz"
@@ -255,4 +257,4 @@ for window_length in WINDOW_LENGTHS:
 if device == "cuda":
     print(f"Peak PyTorch GPU memory: {torch.cuda.max_memory_allocated() / 1024**3:.2f} GiB")
 print("PASS: DINOv2 embeddings extracted at the V-JEPA 2 timestamps.")
-print("Next: python -I scripts/compare_encoder_windows.py --features dinov2")
+print(f"Next: python -I scripts/make_final_results.py{experiment.VIDEO_ID_OPTION} --with-videos")

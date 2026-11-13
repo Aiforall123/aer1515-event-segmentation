@@ -20,10 +20,11 @@ cosine change) we ask about each coarse boundary:
 
 4. Is it stronger than a typical ACTION boundary?
    If coarse boundaries are "bigger" events, they should be higher than the
-   average height at the 12 action boundaries.
+   average height at the action boundaries (12 of them in rgb-01-1).
 
 No GPU is needed. Run:
     python -I scripts/verify_coarse_boundary.py
+    python -I scripts/verify_coarse_boundary.py --video-id rgb-03-2
 """
 
 from pathlib import Path
@@ -51,6 +52,7 @@ NUMBER_OF_RANDOM_MOMENTS = 5000
 RANDOM_SEED = 0
 SCORE_NAMES = ["surprise", "cosine change"]
 
+experiment.accept_video_id_option_only("Is there a peak at the coarse boundaries?")
 OUTPUT_PATH = experiment.METRICS_DIRECTORY / f"{experiment.VIDEO_ID}_coarse_boundary_check_W{HISTORY_LENGTH}.json"
 
 
@@ -70,7 +72,9 @@ minimum_distance_in_embeddings = int(round(
     MINIMUM_SECONDS_BETWEEN_PEAKS * experiment.SAMPLED_FRAMES_PER_SECOND / experiment.STEP_IN_SAMPLED_FRAMES
 ))                                                                           # 4
 
-rows = []
+rows = []                      # one row per (curve, coarse boundary)
+number_of_curves = 0
+coarse_boundary_times = []
 random_moments = None
 
 # ---------------------------------------------------------------------------
@@ -112,6 +116,7 @@ for feature_set_name, feature_set in experiment.FEATURE_SETS.items():
 
         for score_name in SCORE_NAMES:
             z_scores = experiment.z_score_curve(scores_by_name[score_name], inside_interval)   # (1543,)
+            number_of_curves += 1
 
             # All peaks of this curve inside the interval, highest first.
             peak_times, peak_heights = experiment.ranked_candidate_peaks(
@@ -146,51 +151,84 @@ for feature_set_name, feature_set in experiment.FEATURE_SETS.items():
                 })
         print(f"{feature_set_name} M={window_length:2d} done")
 
-if not rows:
+
+def rank_text(row):
+    """'5 of 231', or 'below all 15' when every peak of the curve is higher."""
+    if row["rank_among_peaks"] > row["number_of_peaks"]:
+        return f"below all {row['number_of_peaks']}"
+    return f"{row['rank_among_peaks']} of {row['number_of_peaks']}"
+
+
+def save_results():
+    """Write all rows (possibly none) to the JSON file read by make_final_results.py."""
+    experiment.METRICS_DIRECTORY.mkdir(parents=True, exist_ok=True)
+    OUTPUT_PATH.write_text(json.dumps({
+        "video_id": experiment.VIDEO_ID,
+        "history_length": HISTORY_LENGTH,
+        "search_half_width_seconds": SEARCH_HALF_WIDTH_SECONDS,
+        "random_moments": NUMBER_OF_RANDOM_MOMENTS,
+        "rows": rows,
+    }, indent=2) + "\n", encoding="utf-8")
+    print(f"\nSaved: {OUTPUT_PATH}")
+
+
+if number_of_curves == 0:
     raise SystemExit("STOP: no complete set of embedding files found.")
+
+if len(coarse_boundary_times) == 0:
+    # Nothing to check: the coarse activity never changes inside the evaluation interval.
+    print(f"\n{experiment.VIDEO_ID} has no coarse boundary inside the evaluation interval.")
+    save_results()
+    raise SystemExit(0)
 
 
 # ---------------------------------------------------------------------------
 # 3. Print the table and a one-line verdict
 # ---------------------------------------------------------------------------
 
-print(f"\nCoarse boundary at {rows[0]['coarse_boundary_seconds']:.2f} s | "
+boundary_times_text = ", ".join(f"{time:.2f} s" for time in coarse_boundary_times)
+print(f"\nCoarse boundaries: {boundary_times_text} | "
       f"height = highest z-score within +-{SEARCH_HALF_WIDTH_SECONDS:.0f} s\n")
-print(f"{'features':8s} {'M':>3s}  {'score':14s} | {'height':>6s} {'picked up':>9s} "
+print(f"{'features':8s} {'M':>3s}  {'score':14s} {'boundary':>9s} | {'height':>6s} {'picked up':>9s} "
       f"{'rank among peaks':>17s} {'random as high':>15s} | {'action bnd. height':>18s}")
 for row in rows:
     picked_up_text = "yes" if row["coarse_highest_z_within_2s"] > STRONG_PEAK_Z else "no"
-    print(f"{row['feature_set']:8s} {row['window_length']:3d}  {row['score']:14s} | "
+    print(f"{row['feature_set']:8s} {row['window_length']:3d}  {row['score']:14s} "
+          f"{row['coarse_boundary_seconds']:8.1f}s | "
           f"{row['coarse_highest_z_within_2s']:+6.2f} {picked_up_text:>9s} "
-          f"{row['rank_among_peaks']:>8d} of {row['number_of_peaks']:<6d} "
+          f"{rank_text(row):>17s} "
           f"{100 * row['share_of_random_moments_at_least_as_high']:>14.0f}% | "
           f"{row['action_boundaries_mean_highest_z_within_2s']:+18.2f}")
 
-picked_up = [row for row in rows if row["coarse_highest_z_within_2s"] > STRONG_PEAK_Z]
-standing_out = [row for row in rows if row["share_of_random_moments_at_least_as_high"] < 0.05]
-stronger_than_actions = [row for row in rows if row["coarse_highest_z_within_2s"]
-                         > row["action_boundaries_mean_highest_z_within_2s"]]
+# One summary per coarse boundary: how many of the curves respond there?
+any_picked_up = False
+any_standing_out = False
+for coarse_time in coarse_boundary_times:
+    rows_here = [row for row in rows if row["coarse_boundary_seconds"] == coarse_time]
+    picked_up = [row for row in rows_here if row["coarse_highest_z_within_2s"] > STRONG_PEAK_Z]
+    standing_out = [row for row in rows_here if row["share_of_random_moments_at_least_as_high"] < 0.05]
+    stronger_than_actions = [row for row in rows_here if row["coarse_highest_z_within_2s"]
+                             > row["action_boundaries_mean_highest_z_within_2s"]]
+    surprise_picked_up = [row for row in picked_up if row["score"] == "surprise"]
+    any_picked_up = any_picked_up or len(picked_up) > 0
+    any_standing_out = any_standing_out or len(standing_out) > 0 or len(stronger_than_actions) > len(rows_here) // 2
 
-print(f"\nSummary over {len(rows)} curves:")
-print(f"  strong peak (z > {STRONG_PEAK_Z:.1f}) at the coarse boundary:      {len(picked_up):2d}")
-print(f"  stands out (fewer than 5% of random moments as high): {len(standing_out):2d}")
-print(f"  higher than the average action boundary:            {len(stronger_than_actions):2d}")
+    print(f"\nCoarse boundary at {coarse_time:.2f} s, over {len(rows_here)} curves:")
+    print(f"  strong peak (z > {STRONG_PEAK_Z:.1f}) at the coarse boundary:      {len(picked_up):2d}"
+          f"   (surprise curves: {len(surprise_picked_up)})")
+    print(f"  stands out (fewer than 5% of random moments as high): {len(standing_out):2d}")
+    print(f"  higher than the average action boundary:            {len(stronger_than_actions):2d}")
 
-if len(picked_up) == 0:
-    print("VERDICT: confirmed - no curve has a strong peak at the coarse boundary.")
-elif len(standing_out) == 0 and len(stronger_than_actions) <= len(rows) // 2:
+print()
+if not any_picked_up:
+    print("VERDICT: confirmed - no curve has a strong peak at a coarse boundary.")
+elif not any_standing_out:
     print("VERDICT: some curves have a peak there, but it is no bigger than at ordinary action "
           "boundaries, so the coarse level is not singled out.")
 else:
-    print("VERDICT: some curves do respond at the coarse boundary - check those rows.")
-print("Note: this video has only ONE coarse boundary, so this checks one example, not a statistic.")
+    print("VERDICT: some curves do respond at a coarse boundary - check those rows.")
+print(f"Note: this video has only {len(coarse_boundary_times)} coarse "
+      f"{'boundary' if len(coarse_boundary_times) == 1 else 'boundaries'}, "
+      "so this checks examples, not a statistic.")
 
-experiment.METRICS_DIRECTORY.mkdir(parents=True, exist_ok=True)
-OUTPUT_PATH.write_text(json.dumps({
-    "video_id": experiment.VIDEO_ID,
-    "history_length": HISTORY_LENGTH,
-    "search_half_width_seconds": SEARCH_HALF_WIDTH_SECONDS,
-    "random_moments": NUMBER_OF_RANDOM_MOMENTS,
-    "rows": rows,
-}, indent=2) + "\n", encoding="utf-8")
-print(f"\nSaved: {OUTPUT_PATH}")
+save_results()
