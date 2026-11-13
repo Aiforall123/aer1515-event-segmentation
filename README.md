@@ -19,39 +19,34 @@ You do not need to run anything to see the results:
 Everything in `outputs/final/` is recreated by one command
 (`python -I scripts/make_final_results.py`, see below).
 
-## What we found so far (one video, `rgb-01-1`)
+## What we found so far (two videos)
 
-The video has 12 action boundaries and 1 coarse boundary (ingredient
-preparation → dressing preparation at 245.27 s), so none of this is a
-statistical result yet.
+`rgb-01-1`: 12 action boundaries, 1 coarse boundary. `rgb-03-2` (another person,
+dressing first): 19 action boundaries, 2 coarse boundaries. Two videos are not
+a statistical result yet. AP = average precision, ±1 s.
 
-* **V-JEPA 2 beats DINOv2.** Average precision (AP, ±1 s): best V-JEPA 2 surprise
-  0.145 (M = 4) vs DINOv2 surprise 0.06-0.08, with random peaks at 0.07 ± 0.04.
-  DINOv2 surprise is at chance for every window.
-* **Peaks come about 2 s after the labelled boundaries.** For 19 of 22 curves,
-  AP improves when all peaks are shifted earlier, mostly by 1.5-2 s. Averaged
-  around the 12 boundaries, every V-JEPA 2 surprise curve rises 2.5-4.75 s after
-  the boundary (beyond chance); DINOv2 surprise shows no clear rise. Possible
-  causes: labels mark the start of an action (reaching), and the 16 s history
-  needs new frames before the score rises.
-* **Surprise vs a simple baseline depends on that lag.** Without a shift, the
-  cosine change between consecutive V-JEPA 2 embeddings does as well as surprise
-  (AP 0.19 at ±1 s). With the best shift, V-JEPA 2 surprise reaches AP 0.23-0.43
-  (±1 s) vs 0.18-0.22 for cosine change and 0.14 ± 0.06 for random peaks given the
-  same shift search. The shift was chosen on this same video, so the next test is
-  a FIXED delay (for example 2 s) on other videos.
-* **Surprise does not pick up the coarse boundary.** No surprise curve has a
-  strong peak there (z ≤ 0.82 for V-JEPA 2; ≤ 0 for DINOv2 except M = 64 at
-  +1.55), and it is lower than at ordinary action boundaries. The only hint: the cosine change of DINOv2
-  averaged over 2-4 s rises there (z ≈ 3, 9th highest peak of the video).
-* **Longer histories (W) or windows (M) do not separate fine from coarse.**
-* The strongest response in the V-JEPA 2 curves is the person walking away
-  (~367 s): the scores react most to large visual changes.
-* **Which of the 12 boundaries are caught, and does measuring surprise per image
-  region help?** See `outputs/final/summary.md`, sections 4 and 5. The region test
-  checks one explanation for the misses: averaging the whole image into one
-  embedding dilutes changes that happen only around the hands (for example
-  vinegar → oil).
+* **Surprise peaks are above chance but about 2 s late.** V-JEPA 2 surprise:
+  AP 0.05-0.15 (rgb-01-1) and 0.13-0.20 (rgb-03-2) vs random 0.07 and 0.09.
+  Shifting all peaks earlier gives the best AP at +1.5 to +2.25 s for every window
+  M on BOTH videos; AP then rises to 0.23-0.43 and 0.32-0.48 (random with the same
+  shift search: 0.14-0.15). The lag found on video 1 holds on video 2.
+* **The encoder ranking is not stable.** On rgb-01-1 V-JEPA 2 beat DINOv2; on
+  rgb-03-2 the simplest baseline, frame-to-frame cosine change of DINOv2 features,
+  is best (AP 0.47 vs 0.20 for the best V-JEPA 2 surprise).
+* **Surprise per image region helps** (rgb-03-2). Taking the most surprised of
+  64 image regions instead of the whole image raises AP from 0.16 to 0.40
+  (M = 4; ±2 s: 0.46 to 0.68, the best of all scores) and catches 13 instead of
+  7 of 19 boundaries. The gain disappears at M = 64.
+* **Coarse boundaries are not singled out.** At all three coarse boundaries,
+  V-JEPA 2 surprise stays at most z = 2.5, about the height of an ordinary action
+  boundary, and many random moments are as high. DINOv2
+  reacts strongly to one (mix dressing → peel cucumber in rgb-03-2), not to the
+  other two: the scores follow how much the scene changes, not the hierarchy level.
+* **Similar-looking steps are missed.** Changes between condiment actions
+  (oil, vinegar, pepper, salt) are caught by at most 8 of 31 curves in rgb-03-2,
+  like vinegar → oil in rgb-01-1.
+
+Details: `outputs/final/summary.md` (rgb-01-1) and `outputs/final/rgb-03-2/summary.md`.
 
 ## Folder layout
 
@@ -59,6 +54,7 @@ statistical result yet.
 scripts/                 all code (listed below)
 outputs/final/           final figures, tables and summary.md of rgb-01-1  <- in GitHub
 outputs/final/<video id>/  the same for every other video                  <- in GitHub
+outputs/final/report/    figures and key numbers of our method, all videos <- in GitHub
 outputs/(everything else) embeddings, intermediate results, videos <- NOT in GitHub
 data/                    video and labels (downloaded by a script) <- NOT in GitHub
 models/                  model weights (downloaded automatically) <- NOT in GitHub
@@ -181,6 +177,7 @@ window lengths M, history W, labels and evaluation). Boundaries in the first
 | | `analyze_each_boundary.py` | response after each of the 12 action boundaries: which are caught or missed? |
 | | `evaluate_patch_surprise.py` | surprise per image region (average, top 10%, most surprised) vs whole image |
 | | `make_final_results.py` | runs all analysis scripts and fills `outputs/final/` (or `outputs/final/<video id>/`) |
+| | `collect_report_figures.py` | figures and key numbers of our method for all videos in `outputs/final/report/` |
 | Video | `render_encoder_window_video.py --features vjepa2\|dinov2` | synchronized review video (`outputs/videos/window_comparison/`) |
 | Shared code | `experiment_helpers.py`, `plotting_helpers.py` | settings, surprise formula (whole image and per region), labels, matching, drawing |
 | Utility (WSL) | `copy_from_downloads.sh` | copy the newest downloaded versions of files into the project |
